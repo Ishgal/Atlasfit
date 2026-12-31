@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.atlasfit.app.data.local.dao.*
 import com.atlasfit.app.data.local.entity.*
 
@@ -25,7 +27,7 @@ import com.atlasfit.app.data.local.entity.*
         SleepSessionEntity::class,
         PhoneUsageNightEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AtlasfitDatabase : RoomDatabase() {
@@ -43,7 +45,74 @@ abstract class AtlasfitDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AtlasfitDatabase =
             Room.databaseBuilder(context, AtlasfitDatabase::class.java, "atlasfit.db")
+                .addMigrations(MIGRATION_1_2)
                 .fallbackToDestructiveMigration()
                 .build()
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `grocery_items` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `profileId` INTEGER NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `quantity` REAL NOT NULL,
+                        `unit` TEXT NOT NULL,
+                        `available` INTEGER NOT NULL,
+                        `periodStartEpochDay` INTEGER NOT NULL,
+                        `periodEndEpochDay` INTEGER NOT NULL,
+                        FOREIGN KEY(`profileId`) REFERENCES `user_profiles`(`id`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_grocery_items_profileId` ON `grocery_items` (`profileId`)",
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_grocery_items_profileId_periodStartEpochDay` ON `grocery_items` (`profileId`, `periodStartEpochDay`)",
+                )
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sleep_sessions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `profileId` INTEGER NOT NULL,
+                        `sleepStartEpochMillis` INTEGER NOT NULL,
+                        `wakeAtEpochMillis` INTEGER,
+                        `durationMinutes` INTEGER,
+                        `source` TEXT NOT NULL,
+                        FOREIGN KEY(`profileId`) REFERENCES `user_profiles`(`id`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_sleep_sessions_profileId` ON `sleep_sessions` (`profileId`)",
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_sleep_sessions_profileId_sleepStartEpochMillis` ON `sleep_sessions` (`profileId`, `sleepStartEpochMillis`)",
+                )
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `phone_usage_night` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `profileId` INTEGER NOT NULL,
+                        `occurredAtEpochMillis` INTEGER NOT NULL,
+                        `hourOfDay` INTEGER NOT NULL,
+                        `reason` TEXT,
+                        FOREIGN KEY(`profileId`) REFERENCES `user_profiles`(`id`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_phone_usage_night_profileId` ON `phone_usage_night` (`profileId`)",
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_phone_usage_night_profileId_occurredAtEpochMillis` ON `phone_usage_night` (`profileId`, `occurredAtEpochMillis`)",
+                )
+            }
+        }
     }
 }
