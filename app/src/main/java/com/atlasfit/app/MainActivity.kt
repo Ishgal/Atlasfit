@@ -13,6 +13,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +35,7 @@ import com.atlasfit.app.data.local.entity.MedicationScheduleEntity
 import com.atlasfit.app.data.local.entity.WaterLogEntity
 import com.atlasfit.app.data.local.entity.GroceryItemEntity
 import com.atlasfit.app.data.local.entity.SleepSessionEntity
+import com.atlasfit.app.data.local.entity.AiPlanCacheEntity
 import com.atlasfit.app.data.notifications.MedicationAlarmScheduler
 import com.atlasfit.app.ui.home.MedicationDraft
 import kotlinx.coroutines.flow.map
@@ -44,6 +48,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val repository = (application as AtlasfitApplication).repository
         val gemini = GeminiRepository()
+        val prefs = getSharedPreferences("atlasfit", MODE_PRIVATE)
 
         setContent {
             AtlasfitTheme {
@@ -85,17 +90,33 @@ class MainActivity : ComponentActivity() {
                 var aiPlan by remember { mutableStateOf<AiPlan?>(null) }
                 var aiError by remember { mutableStateOf<String?>(null) }
                 var generating by remember { mutableStateOf(false) }
+                var consentAccepted by remember {
+                    mutableStateOf(prefs.getBoolean("gemini_consent", false))
+                }
+                var showConsent by remember { mutableStateOf(false) }
+                var planLoaded by remember { mutableStateOf(false) }
                 val profile = loaded?.single()
 
                 fun generatePlan() {
                     val currentProfile = profile ?: return
                     val currentConditions = conditionsState ?: return
                     if (generating) return
+                    if (!consentAccepted) {
+                        showConsent = true
+                        return
+                    }
                     generating = true
                     scope.launch {
                         aiError = null
                         try {
-                            aiPlan = gemini.generatePlan(currentProfile, currentConditions, groceryState)
+                            val plan = gemini.generatePlan(currentProfile, currentConditions, groceryState)
+                            aiPlan = plan
+                            repository.saveAiPlanCache(
+                                AiPlanCacheEntity(
+                                    jsonText = gemini.toJson(plan),
+                                    generatedAtEpochMillis = System.currentTimeMillis(),
+                                ),
+                            )
                         } catch (error: Exception) {
                             aiError = error.message ?: "No se pudo generar el plan."
                         } finally {
@@ -105,9 +126,48 @@ class MainActivity : ComponentActivity() {
                 }
 
                 androidx.compose.runtime.LaunchedEffect(profile?.id, conditionsState) {
-                    if (profile != null && conditionsState != null && aiPlan == null) {
-                        generatePlan()
+                    if (profile != null && conditionsState != null && !planLoaded) {
+                        planLoaded = true
+                        val cache = repository.getAiPlanCache()
+                        if (cache != null) {
+                            try {
+                                aiPlan = gemini.parsePlan(cache.jsonText)
+                            } catch (_: Exception) {
+                                generatePlan()
+                            }
+                        } else {
+                            generatePlan()
+                        }
                     }
+                }
+                if (showConsent) {
+                    AlertDialog(
+                        onDismissRequest = { showConsent = false },
+                        title = { Text("Enviar datos a Gemini") },
+                        text = {
+                            Text(
+                                "Atlasfit enviará edad, altura, peso, objetivo, condiciones médicas " +
+                                    "y artículos disponibles del mercado a Google Gemini para generar " +
+                                    "rutinas y dieta. Los datos no se usan para crear una cuenta.",
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    prefs.edit().putBoolean("gemini_consent", true).apply()
+                                    consentAccepted = true
+                                    showConsent = false
+                                    generatePlan()
+                                },
+                            ) { Text("Aceptar") }
+                        },
+                        dismissButton = {
+                            Button(onClick = {
+                                showConsent = false
+                                aiError = "Consentimiento requerido para usar Gemini."
+                            }) { Text("No aceptar") }
+                        },
+                    )
                 }
                 if (loaded == null) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))

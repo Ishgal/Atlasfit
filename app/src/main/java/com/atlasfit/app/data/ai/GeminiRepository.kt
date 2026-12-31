@@ -94,10 +94,17 @@ class GeminiRepository {
             ?.trim()
             ?: throw IllegalStateException("Gemini no devolvió texto.")
 
+        return parsePlan(text)
+    }
+
+    fun parsePlan(json: String): AiPlan {
         val adapter = moshi.adapter(AiPlan::class.java)
-        return adapter.fromJson(text)
+        return adapter.fromJson(json)
             ?: throw IllegalStateException("Gemini devolvió JSON inválido.")
     }
+
+    fun toJson(plan: AiPlan): String =
+        moshi.adapter(AiPlan::class.java).toJson(plan)
 
     private suspend fun generateWithRetry(key: String, prompt: String): GeminiResponse {
         repeat(2) { attempt ->

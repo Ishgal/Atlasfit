@@ -112,6 +112,15 @@ class AtlasfitRepository(private val database: AtlasfitDatabase) {
     fun observeNightUsage(profileId: Long): Flow<List<PhoneUsageNightEntity>> =
         database.sleepDao().observeNightUsage(profileId)
 
+    fun observeAiPlanCache(): Flow<AiPlanCacheEntity?> =
+        database.aiPlanCacheDao().observe()
+
+    suspend fun getAiPlanCache(): AiPlanCacheEntity? =
+        database.aiPlanCacheDao().get()
+
+    suspend fun saveAiPlanCache(cache: AiPlanCacheEntity) =
+        database.aiPlanCacheDao().save(cache)
+
     fun observeCheckIn(profileId: Long, dateEpochDay: Long): Flow<DailyCheckInEntity?> =
         database.checkInDao().observeDay(profileId, dateEpochDay)
 

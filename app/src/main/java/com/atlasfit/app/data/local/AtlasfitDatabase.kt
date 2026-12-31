@@ -26,8 +26,9 @@ import com.atlasfit.app.data.local.entity.*
         GroceryItemEntity::class,
         SleepSessionEntity::class,
         PhoneUsageNightEntity::class,
+        AiPlanCacheEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AtlasfitDatabase : RoomDatabase() {
@@ -41,11 +42,13 @@ abstract class AtlasfitDatabase : RoomDatabase() {
     abstract fun healthMetricDao(): HealthMetricDao
     abstract fun groceryDao(): GroceryDao
     abstract fun sleepDao(): SleepDao
+    abstract fun aiPlanCacheDao(): AiPlanCacheDao
 
     companion object {
         fun create(context: Context): AtlasfitDatabase =
             Room.databaseBuilder(context, AtlasfitDatabase::class.java, "atlasfit.db")
                 .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_2_3)
                 .fallbackToDestructiveMigration()
                 .build()
 
@@ -111,6 +114,22 @@ abstract class AtlasfitDatabase : RoomDatabase() {
                 )
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_phone_usage_night_profileId_occurredAtEpochMillis` ON `phone_usage_night` (`profileId`, `occurredAtEpochMillis`)",
+                )
+            }
+
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ai_plan_cache` (
+                        `id` INTEGER NOT NULL,
+                        `jsonText` TEXT NOT NULL,
+                        `generatedAtEpochMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
                 )
             }
         }
