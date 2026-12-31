@@ -33,6 +33,12 @@ class AtlasfitRepository(private val database: AtlasfitDatabase) {
     fun observeWaterTotal(profileId: Long, dateEpochDay: Long): Flow<Int> =
         database.waterDao().observeDayTotal(profileId, dateEpochDay)
 
+    fun observeWaterGoalDays(profileId: Long, goalMl: Int): Flow<List<Long>> =
+        database.waterDao().observeGoalDays(profileId, goalMl)
+
+    suspend fun undoWater(profileId: Long, dateEpochDay: Long) =
+        database.waterDao().deleteLast(profileId, dateEpochDay)
+
     suspend fun addWater(log: WaterLogEntity) =
         database.waterDao().insert(log)
 

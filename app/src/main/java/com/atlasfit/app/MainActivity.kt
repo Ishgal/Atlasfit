@@ -16,11 +16,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.atlasfit.app.ui.home.WATER_GOAL_ML
 import com.atlasfit.app.ui.home.HomeScreen
 import com.atlasfit.app.ui.onboarding.OnboardingScreen
 import com.atlasfit.app.ui.theme.AtlasfitTheme
@@ -67,37 +68,38 @@ class MainActivity : ComponentActivity() {
                 val notificationPermission = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
                 ) {}
-                LaunchedEffect(Unit) {
-                    if (android.os.Build.VERSION.SDK_INT >= 33) {
-                        notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                    val appOps = getSystemService(AppOpsManager::class.java)
-                    val mode = appOps.checkOpNoThrow(
+                // El acceso de uso ya no se exige al abrir: se ofrece en la pantalla Hoy.
+                var hasUsageAccess by remember { mutableStateOf(true) }
+                LifecycleResumeEffect(Unit) {
+                    val mode = getSystemService(AppOpsManager::class.java).checkOpNoThrow(
                         AppOpsManager.OPSTR_GET_USAGE_STATS,
                         android.os.Process.myUid(),
                         packageName,
                     )
-                    if (mode != AppOpsManager.MODE_ALLOWED) {
-                        startActivity(
-                            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }
+                    hasUsageAccess = mode == AppOpsManager.MODE_ALLOWED
+                    onPauseOrDispose {}
                 }
+                val waterGoalDays by remember { repository.observeWaterGoalDays(1, WATER_GOAL_ML) }
+                    .collectAsState(initial = emptyList())
                 val loaded = profileState
                 var aiPlan by remember { mutableStateOf<AiPlan?>(null) }
                 var aiError by remember { mutableStateOf<String?>(null) }
+                var generating by remember { mutableStateOf(false) }
                 val profile = loaded?.single()
 
                 fun generatePlan() {
                     val currentProfile = profile ?: return
                     val currentConditions = conditionsState ?: return
+                    if (generating) return
+                    generating = true
                     scope.launch {
                         aiError = null
                         try {
                             aiPlan = gemini.generatePlan(currentProfile, currentConditions, groceryState)
                         } catch (error: Exception) {
                             aiError = error.message ?: "No se pudo generar el plan."
+                        } finally {
+                            generating = false
                         }
                     }
                 }
@@ -136,6 +138,14 @@ class MainActivity : ComponentActivity() {
                         },
                         aiPlan = aiPlan,
                         aiError = aiError,
+                        generating = generating,
+                        waterGoalDays = waterGoalDays,
+                        onUndoWater = {
+                            scope.launch { repository.undoWater(1, todayEpochDay) }
+                        },
+                        onEnableNightTracking = if (hasUsageAccess) null else {
+                            { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                        },
                         onGeneratePlan = ::generatePlan,
                         onUpdateWeight = { weight ->
                             scope.launch {
@@ -201,6 +211,10 @@ class MainActivity : ComponentActivity() {
                             scope.launch { repository.updateGrocery(item.copy(available = !item.available)) }
                         },
                         onAddMedication = { draft ->
+                            // Se pide el permiso de avisos cuando hace falta, no al abrir.
+                            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                                notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            }
                             scope.launch {
                                 val medication = MedicationEntity(
                                     profileId = 1,

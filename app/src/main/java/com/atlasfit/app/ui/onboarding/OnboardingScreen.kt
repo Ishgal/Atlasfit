@@ -1,5 +1,18 @@
 package com.atlasfit.app.ui.onboarding
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
+import com.atlasfit.app.ui.components.Notice
+import com.atlasfit.app.ui.components.PrimaryButton
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +27,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -58,115 +70,151 @@ fun OnboardingScreen(
         parsedWeight != null && parsedWeight in 25f..400f &&
         (targetWeight.isBlank() || parsedTarget != null && parsedTarget in 25f..400f)
 
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    BackHandler(enabled = step > 0) { step-- }
+    val stepValid = when (step) {
+        0 -> parsedAge != null && parsedAge in 13..120 &&
+            parsedHeight != null && parsedHeight in 100f..250f &&
+            parsedWeight != null && parsedWeight in 25f..400f
+        1 -> targetWeight.isBlank() || parsedTarget != null && parsedTarget in 25f..400f
+        else -> valid
+    }
+    val progress by animateFloatAsState((step + 1) / 3f, label = "step")
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Image(painterResource(R.drawable.ic_logo), contentDescription = "Atlasfit")
-        Text(
-            "Primero, cuéntanos de ti",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-            "Tus datos se guardan únicamente en este dispositivo.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        Notice("Paso ${step + 1} de 3")
 
-        OutlinedTextField(
-            value = age,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            shape = MaterialTheme.shapes.small,
-            onValueChange = { age = it },
-            label = { Text("Edad") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = height,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            shape = MaterialTheme.shapes.small,
-            onValueChange = { height = it },
-            label = { Text("Altura (cm)") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = weight,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            shape = MaterialTheme.shapes.small,
-            onValueChange = { weight = it },
-            label = { Text("Peso actual (kg)") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = targetWeight,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            shape = MaterialTheme.shapes.small,
-            onValueChange = { targetWeight = it },
-            label = { Text("Peso objetivo (kg, opcional)") },
-            supportingText = {
-                Text("Si lo dejas vacío, la IA evaluará el objetivo con tus datos.")
+        AnimatedContent(
+            targetState = step,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                val direction = if (targetState > initialState) 1 else -1
+                (fadeIn(tween(250)) + slideInHorizontally(tween(250)) { direction * it / 6 }) togetherWith
+                    fadeOut(tween(100))
             },
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Text(
-            "¿Tienes alguna condición?",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            conditionOptions.forEach { (type, label) ->
-                val selected = type in selectedConditions.value
-                FilterChip(
-                    selected = selected,
-                    onClick = {
-                        selectedConditions.value =
-                            if (selected) selectedConditions.value - type
-                            else selectedConditions.value + type
-                    },
-                    label = { Text(label) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                )
+            label = "onboarding",
+        ) { current ->
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (current) {
+                    0 -> {
+                        Title("Primero, cuéntanos de ti")
+                        NumberField(age, { age = it }, "Edad", "De 13 a 120 años", KeyboardType.Number,
+                            parsedAge == null || parsedAge !in 13..120)
+                        NumberField(height, { height = it }, "Altura (cm)", "En centímetros, por ejemplo 170", KeyboardType.Decimal,
+                            parsedHeight == null || parsedHeight !in 100f..250f)
+                        NumberField(weight, { weight = it }, "Peso actual (kg)", "De 25 a 400 kg", KeyboardType.Decimal,
+                            parsedWeight == null || parsedWeight !in 25f..400f)
+                    }
+                    1 -> {
+                        Title("¿Cuál es tu meta?")
+                        NumberField(targetWeight, { targetWeight = it }, "Peso objetivo (kg, opcional)",
+                            "Si lo dejas vacío, la IA evaluará tu objetivo.", KeyboardType.Decimal,
+                            parsedTarget == null || parsedTarget !in 25f..400f)
+                    }
+                    else -> {
+                        Title("¿Tienes alguna condición?")
+                        Notice("Puedes dejarlo sin marcar.")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            conditionOptions.forEach { (type, label) ->
+                                val selected = type in selectedConditions.value
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        selectedConditions.value =
+                                            if (selected) selectedConditions.value - type
+                                            else selectedConditions.value + type
+                                    },
+                                    label = { Text(label) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                        }
+                        Notice(
+                            "Tus registros se guardan en este teléfono. Para crear tu plan, se envían " +
+                                "a Google Gemini tu edad, altura, peso, objetivo, condiciones médicas " +
+                                "y lista de mercado.",
+                        )
+                    }
+                }
             }
         }
 
-        Button(
+        PrimaryButton(
+            text = if (step < 2) "Continuar" else "Crear mi plan",
+            enabled = stepValid,
             onClick = {
-                val now = System.currentTimeMillis()
-                val profile = UserProfileEntity(
-                    age = parsedAge!!,
-                    heightCm = parsedHeight!!,
-                    weightKg = parsedWeight!!,
-                    targetWeightKg = parsedTarget,
-                    activityLevel = "UNKNOWN",
-                    primaryGoal = if (targetWeight.isBlank()) "AI_EVALUATE" else "WEIGHT_GOAL",
-                    onboardingComplete = true,
-                    createdAtEpochMillis = now,
-                    updatedAtEpochMillis = now,
-                )
-                val conditions = selectedConditions.value.map {
-                    MedicalConditionEntity(
-                        profileId = 1,
-                        conditionType = it,
-                        name = conditionOptions.first { option -> option.first == it }.second,
-                        notes = null,
+                if (step < 2) {
+                    step++
+                } else {
+                    val now = System.currentTimeMillis()
+                    val profile = UserProfileEntity(
+                        age = parsedAge!!,
+                        heightCm = parsedHeight!!,
+                        weightKg = parsedWeight!!,
+                        targetWeightKg = parsedTarget,
+                        activityLevel = "UNKNOWN",
+                        primaryGoal = if (targetWeight.isBlank()) "AI_EVALUATE" else "WEIGHT_GOAL",
+                        onboardingComplete = true,
+                        createdAtEpochMillis = now,
+                        updatedAtEpochMillis = now,
                     )
+                    val conditions = selectedConditions.value.map {
+                        MedicalConditionEntity(
+                            profileId = 1,
+                            conditionType = it,
+                            name = conditionOptions.first { option -> option.first == it }.second,
+                            notes = null,
+                        )
+                    }
+                    onComplete(profile, conditions)
                 }
-                onComplete(profile, conditions)
             },
-            enabled = valid,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        ) {
-            Text("Guardar perfil")
+        )
+        if (step > 0) {
+            TextButton(onClick = { step-- }) { Text("Atrás") }
         }
     }
+}
+
+@Composable
+private fun Title(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.headlineMedium,
+        color = MaterialTheme.colorScheme.onBackground,
+    )
+}
+
+@Composable
+private fun NumberField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    hint: String,
+    type: KeyboardType,
+    invalid: Boolean,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        supportingText = { Text(hint) },
+        isError = value.isNotBlank() && invalid,
+        keyboardOptions = KeyboardOptions(keyboardType = type),
+        singleLine = true,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

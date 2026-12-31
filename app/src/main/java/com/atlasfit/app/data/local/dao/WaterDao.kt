@@ -15,6 +15,12 @@ interface WaterDao {
     @Query("SELECT COALESCE(SUM(amountMl), 0) FROM water_logs WHERE profileId = :profileId AND dateEpochDay = :date")
     fun observeDayTotal(profileId: Long, date: Long): Flow<Int>
 
+    @Query("SELECT dateEpochDay FROM water_logs WHERE profileId = :profileId GROUP BY dateEpochDay HAVING SUM(amountMl) >= :goalMl ORDER BY dateEpochDay DESC LIMIT 400")
+    fun observeGoalDays(profileId: Long, goalMl: Int): Flow<List<Long>>
+
+    @Query("DELETE FROM water_logs WHERE id = (SELECT id FROM water_logs WHERE profileId = :profileId AND dateEpochDay = :date ORDER BY loggedAtEpochMillis DESC, id DESC LIMIT 1)")
+    suspend fun deleteLast(profileId: Long, date: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(log: WaterLogEntity): Long
 
