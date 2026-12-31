@@ -16,6 +16,12 @@ interface MedicationDao {
     @Query("SELECT * FROM medication_schedules WHERE medicationId = :medicationId")
     fun observeSchedules(medicationId: Long): Flow<List<MedicationScheduleEntity>>
 
+    @Query("SELECT * FROM medications")
+    suspend fun getAllMedications(): List<MedicationEntity>
+
+    @Query("SELECT * FROM medication_schedules WHERE medicationId = :medicationId")
+    suspend fun getSchedules(medicationId: Long): List<MedicationScheduleEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMedication(medication: MedicationEntity): Long
 

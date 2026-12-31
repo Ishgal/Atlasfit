@@ -10,14 +10,21 @@ class AtlasfitRepository(private val database: AtlasfitDatabase) {
     suspend fun saveProfile(profile: UserProfileEntity) =
         database.profileDao().save(profile)
 
+    suspend fun updateProfile(profile: UserProfileEntity) =
+        database.profileDao().update(profile)
+
     suspend fun addCondition(condition: MedicalConditionEntity) =
         database.medicalDao().insert(condition)
 
-    suspend fun addMedication(medication: MedicationEntity, schedules: List<MedicationScheduleEntity>) {
+    suspend fun addMedication(
+        medication: MedicationEntity,
+        schedules: List<MedicationScheduleEntity>,
+    ): Long {
         val medicationId = database.medicationDao().insertMedication(medication)
         schedules.forEach {
             database.medicationDao().insertSchedule(it.copy(medicationId = medicationId))
         }
+        return medicationId
     }
 
     fun observeWaterDay(profileId: Long, dateEpochDay: Long): Flow<List<WaterLogEntity>> =
@@ -68,6 +75,36 @@ class AtlasfitRepository(private val database: AtlasfitDatabase) {
 
     fun observeMedications(profileId: Long): Flow<List<MedicationEntity>> =
         database.medicationDao().observeMedications(profileId)
+
+    fun observeGrocery(profileId: Long, periodStartEpochDay: Long): Flow<List<GroceryItemEntity>> =
+        database.groceryDao().observePeriod(profileId, periodStartEpochDay)
+
+    suspend fun addGrocery(item: GroceryItemEntity) =
+        database.groceryDao().insert(item)
+
+    suspend fun updateGrocery(item: GroceryItemEntity) =
+        database.groceryDao().update(item)
+
+    fun observeSleepSessions(profileId: Long): Flow<List<SleepSessionEntity>> =
+        database.sleepDao().observeSessions(profileId)
+
+    suspend fun getOpenSleepSession(profileId: Long): SleepSessionEntity? =
+        database.sleepDao().getOpenSession(profileId)
+
+    suspend fun startSleep(session: SleepSessionEntity): Long =
+        database.sleepDao().insertSession(session)
+
+    suspend fun finishSleep(session: SleepSessionEntity) =
+        database.sleepDao().updateSession(session)
+
+    suspend fun addNightUsage(usage: PhoneUsageNightEntity): Long =
+        database.sleepDao().insertNightUsage(usage)
+
+    suspend fun updateNightReason(id: Long, reason: String) =
+        database.sleepDao().updateNightReason(id, reason)
+
+    fun observeNightUsage(profileId: Long): Flow<List<PhoneUsageNightEntity>> =
+        database.sleepDao().observeNightUsage(profileId)
 
     fun observeCheckIn(profileId: Long, dateEpochDay: Long): Flow<DailyCheckInEntity?> =
         database.checkInDao().observeDay(profileId, dateEpochDay)

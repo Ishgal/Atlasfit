@@ -21,9 +21,12 @@ import com.atlasfit.app.data.local.entity.*
         WorkoutSetEntity::class,
         DailyCheckInEntity::class,
         HealthMetricEntity::class,
+        GroceryItemEntity::class,
+        SleepSessionEntity::class,
+        PhoneUsageNightEntity::class,
     ],
     version = 1,
-    exportSchema = true,
+    exportSchema = false,
 )
 abstract class AtlasfitDatabase : RoomDatabase() {
     abstract fun profileDao(): ProfileDao
@@ -34,6 +37,8 @@ abstract class AtlasfitDatabase : RoomDatabase() {
     abstract fun workoutDao(): WorkoutDao
     abstract fun checkInDao(): CheckInDao
     abstract fun healthMetricDao(): HealthMetricDao
+    abstract fun groceryDao(): GroceryDao
+    abstract fun sleepDao(): SleepDao
 
     companion object {
         fun create(context: Context): AtlasfitDatabase =
